@@ -1,0 +1,70 @@
+trigger:
+  - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  terraformVersion: '1.5.0'
+  pythonVersion: '3.9'
+
+stages:
+  - stage: Validate
+    jobs:
+      - job: TerraformValidate
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r scripts/requirements.txt
+            displayName: 'Install Python dependencies'
+          - task: TerraformInstaller@0
+            inputs:
+              terraformVersion: '$(terraformVersion)'
+          - script: |
+              cd terraform
+              terraform init
+              terraform validate
+            displayName: 'Terraform Validate'
+          - script: |
+              python scripts/validate.py
+            displayName: 'Run validation script'
+
+  - stage: Plan
+    dependsOn: Validate
+    condition: succeeded()
+    jobs:
+      - job: TerraformPlan
+        steps:
+          - task: TerraformInstaller@0
+            inputs:
+              terraformVersion: '$(terraformVersion)'
+          - script: |
+              cd terraform
+              terraform init
+              terraform plan -out=tfplan
+            displayName: 'Terraform Plan'
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: 'terraform/tfplan'
+              artifactName: 'tfplan'
+
+  - stage: Apply
+    dependsOn: Plan
+    condition: succeeded()
+    jobs:
+      - job: TerraformApply
+        steps:
+          - task: TerraformInstaller@0
+            inputs:
+              terraformVersion: '$(terraformVersion)'
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              artifact: 'tfplan'
+              path: 'terraform/'
+          - script: |
+              cd terraform
+              terraform apply -auto-approve tfplan
+            displayName: 'Terraform Apply'

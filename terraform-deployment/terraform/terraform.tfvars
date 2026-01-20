@@ -1,0 +1,5 @@
+resource_group_name = "rg-terraform-dev"
+location   = "spaincentral"
+environment = "dev"
+app_name   = "webapp"
+function_storage_account_name = "wavefunctionstorage"
